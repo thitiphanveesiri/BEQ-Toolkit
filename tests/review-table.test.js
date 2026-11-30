@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAliasMap, cleanCustomAliases, resolveCell } from '../lib/aliases.js';
 import { applyEdits } from '../lib/tableedit.js';
-import { cellState, convertEdits, dropRedundant, filterRows, replaceEdits, rowFlags, stage, toApiEdits, unknownSummary, colOf } from '../lib/tablecols.js';
+import { swapEdits, cellState, convertEdits, dropRedundant, filterRows, replaceEdits, rowFlags, stage, toApiEdits, unknownSummary, colOf } from '../lib/tablecols.js';
 import { DEFAULT_OPTIONS, PROC } from '../lib/fields.js';
 
 // รายการตัวเลือกปัจจุบันของคลินิก (คำย่อใหม่) — คำเก่าในข้อมูลที่นำเข้ามาต้องถูกแปลงเป็นคำเหล่านี้
@@ -108,4 +108,17 @@ test('คงหมวดหัตถการที่นำเข้าแบ�
 test('ทิ้งค่าที่แก้แล้วกลับเท่าเดิม', () => {
   const rows = [row(rec({ n: 1, ct: 'Rev.' }))];
   assert.deepEqual(dropRedundant({ 'R-1': { ct: 'Rev.', note: 'x' }, 'R-X': { ct: 'y' } }, rows), { 'R-1': { note: 'x' } });
+});
+
+test('สลับคอลัมน์: วันที่ปลูก↔วันที่มา F/U เฉพาะแถวที่สลับกัน แล้วบันทึกถูกฟิลด์', () => {
+  const bad = rec({ n: 7, formType: 'case', date: '2026-01-01', plantDate: '2026-02-01' });
+  const good = rec({ n: 8, formType: 'case', date: '2026-03-01', plantDate: '2026-01-01' });
+  const d0 = rec({ n: 9 });
+  const rows = [bad, good, d0].map(row);
+  const e = swapEdits(rows, {}, 'plant', 'visit', true);
+  assert.deepEqual(e.map((x) => x.id), ['R-7', 'R-7']);
+  assert.equal(swapEdits(rows, {}, 'plant', 'visit', false).length, 4); // Day 0 ข้ามเสมอ
+  const { updates } = applyEdits([bad, good, d0], toApiEdits(stage({}, e)), { options, aliasMap: amap, users });
+  assert.equal(updates[0].plantDate, '2026-01-01'); assert.equal(updates[0].date, '2026-02-01');
+  assert.equal(swapEdits(rows, {}, 'name', 'note').length, 6);
 });
