@@ -1,6 +1,7 @@
 import { route, audit } from '../../../lib/api.js';
 import { AppError } from '../../../lib/errors.js';
-import { addRecords, listRecords, listUsers } from '../../../lib/db.js';
+import { addRecords, getCustomAliases, listRecords, listUsers } from '../../../lib/db.js';
+import { buildAliasMap } from '../../../lib/aliases.js';
 import { getFormOptions } from '../../../lib/records.js';
 import { parseCsv } from '../../../lib/csv.js';
 import { readXlsx } from '../../../lib/xlsx.js';
@@ -21,16 +22,17 @@ export const POST = route({ perm: 'importData' }, async ({ req, user, body }) =>
   const commit = body.commit === true;
   const formType = ['day0', 'case'].includes(body.formType) ? body.formType : '';
   const run = async () => {
-    const [existing, users, options] = await Promise.all([listRecords(), listUsers(), getFormOptions('day0')]);
-    const parsed = parseImport(rows, { options, users, existing, importer: user, formType });
+    const [existing, users, options, custom] = await Promise.all([listRecords(), listUsers(), getFormOptions('day0'), getCustomAliases()]);
+    const parsed = parseImport(rows, { options, users, existing, importer: user, formType, aliases: buildAliasMap(custom) });
     const ok = parsed.results.filter((r) => r.status === 'ok');
     if (commit && ok.length) await addRecords(ok.map((r) => r.rec));
     const count = (s) => parsed.results.filter((r) => r.status === s).length;
     return {
       commit, total: parsed.results.length, create: ok.length, duplicate: count('duplicate'), error: count('error'),
       created: commit ? ok.length : 0, ignored: parsed.ignored, unknownPeople: parsed.unknownPeople, dateNote: parsed.dateNote,
-      // ส่งเฉพาะแถวที่ต้องดู (ข้าม/ผิดพลาด) ไม่ส่งข้อมูลคนไข้ของแถวปกติกลับไป
-      issues: parsed.results.filter((r) => r.status !== 'ok').slice(0, 300).map(({ row, status, opd, name, message }) => ({ row, status, opd, name, message })),
+      // ส่งเฉพาะแถวที่ต้องดู (ข้าม/ผิดพลาด/มีคำเตือน) ไม่ส่งข้อมูลคนไข้ของแถวปกติกลับไป
+      warned: parsed.results.filter((r) => r.status === 'ok' && r.warn.length).length,
+      issues: parsed.results.filter((r) => r.status !== 'ok' || r.warn.length).slice(0, 300).map((r) => ({ row: r.row, status: r.status === 'ok' ? 'warn' : r.status, opd: r.opd, name: r.name, message: r.message || r.warn.join(' · ') })),
     };
   };
   const out = commit ? await withMediaLock(run) : await run(); // บันทึกจริงทีละคำขอ กันนำเข้าไฟล์เดียวกันซ้อนกันแล้วเกิดแถวซ้ำ

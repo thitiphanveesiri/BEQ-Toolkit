@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useMe, useToast, Denied } from '../../../components/Ctx.js';
 import { api, clearApiCache } from '../../../lib/client.js';
@@ -27,12 +28,12 @@ const GUIDE = [
   ['รูปแบบวันที่', 'แนะนำ 2026-11-27 · ถ้าใช้ / ระบบดูทั้งไฟล์ว่าเป็น วัน/เดือน/ปี หรือ เดือน/วัน/ปี (ใช้แบบเดียวกันทั้งไฟล์)'],
   ['เลข OPD', 'บังคับ — HN-12345-6-789012 หรือเลข 12 หลัก (คอลัมน์ต้องเป็นรูปแบบ “ข้อความ” ไม่งั้น Excel จะแปลงเลข)'],
   ['ชื่อคนไข้', 'บังคับ — ชื่อ [ชื่อกลาง] นามสกุล คั่นด้วยเว้นวรรค'],
-  ['ปลูกผมย้ายราก', 'วิธีปลูก เช่น FUE, FUT, DHI (ต้องอยู่ในรายการตัวเลือกของระบบ) — ใส่ ✓ ได้ถ้าไม่ทราบวิธี'],
+  ['ปลูกผมย้ายราก', 'วิธีปลูก เช่น FUE, FUT, DHI — คำเก่า (เช่น Long Hair DHI) แปลงเป็นคำปัจจุบัน (LH-DHI) ให้ตามตารางคำ · ค่าที่ไม่รู้จักนำเข้าตามที่พิมพ์ · ใส่ ✓ ได้ถ้าไม่ทราบวิธี'],
   ['บริเวณที่ทำ', 'หลายค่าคั่นด้วยจุลภาค เช่น ผม, คิ้ว'],
   ['ปลูกด้วย Stem cell', 'เช่น iStemz, ReCell — หลายค่าคั่นด้วยจุลภาค (ใส่ ✓ ได้ถ้าไม่ทราบรายการ)'],
   ['งานฉีดและอื่นๆ', 'เช่น PRP — หลายค่าคั่นด้วยจุลภาค (ใส่ ✓ ได้ถ้าไม่ทราบรายการ)'],
   ['วันที่ปลูก', 'บังคับ — 2026-11-27 หรือ 27/11/2026'],
-  ['ประเภทเคส · เซลล์ · แพทย์ · ผู้ถ่าย · ตรวจสอบโดย', 'ไม่บังคับ — ชื่อทีมงานพิมพ์ตามจริงได้ (ประเภทเคสต้องอยู่ในรายการ)'],
+  ['ประเภทเคส · เซลล์ · แพทย์ · ผู้ถ่าย · ตรวจสอบโดย', 'ไม่บังคับ — ชื่อทีมงานพิมพ์ตามจริงได้ · ประเภทเคสแปลงคำเก่า (Influencer → Influ, Full review → Full Rev.) ตามตารางคำ'],
   ['ผู้ส่ง', 'ชื่อบัญชีผู้ใช้ ถ้าไม่ตรงกับผู้ใช้ในระบบ จะบันทึกเป็นผู้นำเข้า และเก็บชื่อเดิมไว้ในหมายเหตุ'],
   ['จำนวนไฟล์ · สถานะ · โฟลเดอร์ภาพ', 'ส่งออกอย่างเดียว — ตอนนำเข้าไม่สนใจ (นำเข้าข้อมูลเคสเท่านั้น ไม่ได้นำเข้ารูป/วิดีโอ)'],
   ['ที่มา', 'ไม่ต้องกรอกถ้าเลือกชนิดไฟล์ Day 0 หรือ F/U · ถ้าเลือก “ปนกัน”: ระบุ “F/U” = ติดตามผล (ต้องกรอก “วันที่เข้ามารับบริการ (F/U)”) นอกนั้นนับเป็น Day 0'],
@@ -141,7 +142,8 @@ function Import({ toast }) {
 
       {res && (
         <div style={{ marginTop: 14 }}>
-          <div>{stat(res.total, 'ทั้งหมด', '')}{stat(res.create, 'นำเข้าได้', 'o')}{stat(res.duplicate, 'ซ้ำ (ข้าม)', 'w')}{stat(res.error, 'ผิดพลาด', 'x')}</div>
+          <div>{stat(res.total, 'ทั้งหมด', '')}{stat(res.create, 'นำเข้าได้', 'o')}{stat(res.duplicate, 'ซ้ำ (ข้าม)', 'w')}{stat(res.error, 'ผิดพลาด', 'x')}{!!res.warned && stat(res.warned, 'นำเข้าแต่ต้องตรวจ', 'w')}</div>
+          {!!res.warned && <p className="mu">แถว “ต้องตรวจ” จะถูกนำเข้าตามที่พิมพ์ (ค่าที่ไม่อยู่ในรายการตัวเลือกไม่ทำให้แถว error) — ไปแก้ได้ในหน้า <Link href="/review">ตรวจสอบ/แก้ไขข้อมูล</Link></p>}
           {res.dateNote && <div className="banner" style={{ margin: '8px 0' }}>{res.dateNote}</div>}
           {!!res.ignored.length && <p className="mu">คอลัมน์ที่ไม่รู้จัก (ไม่ถูกนำเข้า): {res.ignored.join(', ')}</p>}
           {!!res.unknownPeople.length && <p className="mu">ชื่อทีมงานที่ไม่ตรงกับผู้ใช้ในระบบ (บันทึกตามที่พิมพ์): {res.unknownPeople.join(', ')}</p>}
@@ -149,18 +151,18 @@ function Import({ toast }) {
             <div className="tw rw" style={{ marginTop: 8 }}>
               <table className="rl">
                 <thead><tr><th>แถว</th><th>เลข OPD</th><th>ชื่อ</th><th>ผล</th><th>รายละเอียด</th></tr></thead>
-                <tbody>{res.issues.map((x) => <tr key={x.row}><td>{x.row}</td><td>{x.opd || '—'}</td><td>{x.name || '—'}</td><td><span className={'tag ' + (x.status === 'error' ? 'x' : 'w')}>{x.status === 'error' ? 'ผิดพลาด' : 'ข้าม'}</span></td><td>{x.message}</td></tr>)}</tbody>
+                <tbody>{res.issues.map((x) => <tr key={x.row}><td>{x.row}</td><td>{x.opd || '—'}</td><td>{x.name || '—'}</td><td><span className={'tag ' + (x.status === 'error' ? 'x' : 'w')}>{x.status === 'error' ? 'ผิดพลาด' : x.status === 'warn' ? 'ตรวจ' : 'ข้าม'}</span></td><td>{x.message}</td></tr>)}</tbody>
               </table>
             </div>
           )}
-          {res.error + res.duplicate > res.issues.length && <p className="mu">แสดง {res.issues.length} รายการแรกจาก {res.error + res.duplicate} รายการ</p>}
+          {res.error + res.duplicate + (res.warned || 0) > res.issues.length && <p className="mu">แสดง {res.issues.length} รายการแรกจาก {res.error + res.duplicate + (res.warned || 0)} รายการ</p>}
           <div className="row" style={{ gap: 10, marginTop: 12 }}>
             <button className="btn" onClick={commit} disabled={busy || !res.create}>ยืนยันนำเข้า {res.create} แถว{formType ? (formType === 'case' ? ' (F/U)' : ' (Day 0)') : ''}</button>
             <button className="btn s" onClick={reset} disabled={busy}>ยกเลิก</button>
           </div>
         </div>
       )}
-      {done && <div className="banner" style={{ marginTop: 14 }}>✓ นำเข้าสำเร็จ {done.created} แถว{done.duplicate ? ` · ข้ามที่ซ้ำ ${done.duplicate}` : ''}{done.error ? ` · ข้ามที่ผิดพลาด ${done.error}` : ''}</div>}
+      {done && <div className="banner" style={{ marginTop: 14 }}>✓ นำเข้าสำเร็จ {done.created} แถว{done.duplicate ? ` · ข้ามที่ซ้ำ ${done.duplicate}` : ''}{done.error ? ` · ข้ามที่ผิดพลาด ${done.error}` : ''}{done.warned ? ` · ต้องตรวจ ${done.warned} แถว` : ''} — <Link href="/review">ไปตรวจสอบ/แก้ไขข้อมูลที่นำเข้า →</Link></div>}
 
       <details style={{ marginTop: 14 }}>
         <summary>คำอธิบายคอลัมน์</summary>

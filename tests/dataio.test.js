@@ -70,31 +70,36 @@ test('นำเข้า: แถวปกติ แยกปลูกด้ว�
   assert.deepEqual(unknownPeople, ['ช่างภาพนอก']);
 });
 
-test('นำเข้า: ค่าที่ผิดแจ้งเป็นรายแถว แถวอื่นยังผ่าน', () => {
+test('นำเข้า: error เฉพาะข้อมูลที่ระบุตัวตน/วันที่ไม่ได้ — ค่าในช่องตัวเลือกที่ไม่รู้จักนำเข้าได้พร้อมคำเตือน', () => {
   const { results } = run([
-    ',1.23457E+11,ก ข,,,,,2026-11-20,,,,,,,,,,',          // OPD ถูก Excel แปลง
-    ',12345-6-789012,ก ข,XXX,,,,2026-11-20,,,,,,,,,,',      // วิธีปลูกไม่อยู่ในรายการ
-    ',12345-6-789012,ก ข,,,"Botox",,2026-11-20,,,,,,,,,,',  // รายการที่ไม่รู้จัก
-    ',12345-6-789012,ก ข,,,,,31/02/2026,,,,,,,,,,',          // วันที่ไม่มีจริง
-    ',12345-6-789012,,,,,,2026-11-20,,,,,,,,,,',             // ไม่มีชื่อ
-    ',12345-6-789012,ก ข,,,,,2026-11-20,,,,,,,,,,',          // ผ่าน
+    ',1.23457E+11,ก ข,,,,,2026-11-20,,,,,,,,,,',          // OPD ถูก Excel แปลง → error
+    ',12345-6-789012,ก ข,XXX,,,,2026-11-20,,,,,,,,,,',      // วิธีปลูกไม่อยู่ในรายการ → ผ่าน + เตือน
+    ',22222-2-222222,ค ง,,,"Botox",,2026-11-20,,,,,,,,,,',  // รายการที่ไม่รู้จัก → ผ่าน + เตือน
+    ',12345-6-789012,ก ข,,,,,31/02/2026,,,,,,,,,,',          // วันที่ไม่มีจริง → error
+    ',12345-6-789012,,,,,,2026-11-20,,,,,,,,,,',             // ไม่มีชื่อ → error
+    ',33333-3-333333,จ ฉ,,,,,2026-11-20,,,,,,,,,,',          // ผ่านโดยไม่มีคำเตือน
   ]);
-  assert.deepEqual(results.map((r) => r.status), ['error', 'error', 'error', 'error', 'error', 'ok']);
-  assert.match(results[0].message, /เลขวิทยาศาสตร์/); assert.match(results[1].message, /วิธีปลูก/);
-  assert.match(results[2].message, /Botox/); assert.match(results[3].message, /วันที่ปลูก/); assert.match(results[4].message, /ชื่อ/);
+  assert.deepEqual(results.map((r) => r.status), ['error', 'ok', 'ok', 'error', 'error', 'ok']);
+  assert.match(results[0].message, /เลขวิทยาศาสตร์/); assert.match(results[3].message, /วันที่ปลูก/); assert.match(results[4].message, /ชื่อ/);
+  assert.equal(results[1].rec.hairMethod, 'XXX'); assert.match(results[1].warn[0], /วิธีปลูก “XXX” ไม่อยู่ในรายการ/);   // คงค่าตามที่พิมพ์
+  assert.equal(results[2].rec.tool, 'Botox'); assert.match(results[2].warn[0], /Botox/);
+  assert.deepEqual(results[5].warn, []);
   assert.deepEqual(results.map((r) => r.row), [2, 3, 4, 5, 6, 7]); // เลขแถวตามที่เห็นใน Excel
 });
 
-test('นำเข้า: ซ้ำกับของเดิม/ซ้ำในไฟล์ถูกข้าม และชื่อไม่ตรงกับ HN เดิมถูกปฏิเสธ', () => {
+test('นำเข้า: ซ้ำกับของเดิม/ซ้ำในไฟล์ถูกข้าม และชื่อไม่ตรงกับ HN เดิมนำเข้าได้แต่เตือน', () => {
   const existing = [{ id: 'R-1', formType: 'day0', opd: 'HN-12345-6-789012', name: 'ก ข', date: '2026-11-20', round: 'ครั้งที่ 1', gender: 'ชาย', age: '30', nat: 'ไทย' }];
   const { results } = run([
     ',12345-6-789012,ก ข,,,,,2026-11-25,,,,,,,,,,',   // Day 0 รอบที่ 1 ของ HN นี้มีแล้ว
     ',22222-2-222222,ค ง,,,,,2026-11-20,,,,,,,,,,',    // ผ่าน
     ',22222-2-222222,ค ง,,,,,2026-11-21,,,,,,,,,,',    // Day 0 รอบเดียวกันซ้ำในไฟล์
-    ',12345-6-789012,คนละคน,,,,,2026-11-20,,,,,,,,,,', // ชื่อไม่ตรง
+    ',12345-6-789012,คนละคน,,,,,2026-11-20,,,,,,,,,,', // ชื่อไม่ตรง (วันที่เดียวกับของเดิม → ซ้ำ)
+    ',12345-6-789012,คนละคน,,,,,2027-01-05,,,,,,,,,ฟอร์ม F/U,', // F/U ชื่อไม่ตรง (ไม่มีวันที่เข้ามารับบริการ → error)
   ], existing);
-  assert.deepEqual(results.map((r) => r.status), ['duplicate', 'ok', 'duplicate', 'error']);
-  assert.match(results[2].message, /ในไฟล์/); assert.match(results[3].message, /ชื่อไม่ตรง/);
+  assert.deepEqual(results.map((r) => r.status), ['duplicate', 'ok', 'duplicate', 'duplicate', 'error']);
+  assert.match(results[2].message, /ในไฟล์/);
+  const mism = run([',12345-6-789012,คนละคน,,,,,2026-11-20,,,,,,,,,ฟอร์ม Day 0,'], [{ ...existing[0], round: 'ครั้งที่ 2' }]).results[0];
+  assert.equal(mism.status, 'ok'); assert.match(mism.warn.join('|'), /ชื่อไม่ตรงกับข้อมูลเดิมของ HN นี้ \(ที่มีอยู่: ก ข\)/);
 });
 
 test('นำเข้า: แถว F/U ต้องมีวันที่เข้ามารับบริการ และเติมเพศ/อายุ/สัญชาติจากข้อมูลเดิมของ HN', () => {
@@ -158,11 +163,13 @@ test('นำเข้า: Stem cell กับงานฉีดแยกคอ�
   assert.deepEqual([d.rec.inj, d.rec.procType], ['', 'Rejuvenation']);
 });
 
-test('นำเข้า: ใส่รายการผิดคอลัมน์ (PRP ในช่อง Stem cell) แจ้งให้ย้าย ไม่เดาให้เอง', () => {
+test('นำเข้า: ยึดตามคอลัมน์ที่ค่าอยู่ — PRP ในช่อง Stem cell ไม่ถูกย้ายให้เอง แต่เตือนให้ตรวจ', () => {
   const head = 'เลข OPD,ชื่อคนไข้,วันที่ปลูก,ปลูกด้วย Stem cell,งานฉีดและอื่นๆ';
   const r = parseImport(parseCsv([head, '111111111111,ก ข,2026-11-20,PRP,', '222222222222,ค ง,2026-11-20,,iStemz', '333333333333,จ ฉ,2026-11-20,Botox,'].join('\r\n')), { options, users, importer }).results;
-  assert.deepEqual(r.map((x) => x.status), ['error', 'error', 'error']);
-  assert.match(r[0].message, /งานฉีดและอื่นๆ.*ย้าย/); assert.match(r[1].message, /ปลูกด้วย Stem cell.*ย้าย/); assert.match(r[2].message, /ไม่อยู่ในรายการ/);
+  assert.deepEqual(r.map((x) => x.status), ['ok', 'ok', 'ok']);
+  assert.deepEqual([r[0].rec.tool, r[0].rec.inj], ['PRP', '']); assert.match(r[0].warn[0], /ปลูกด้วย Stem cell “PRP”/);
+  assert.deepEqual([r[1].rec.tool, r[1].rec.inj], ['', 'iStemz']); assert.match(r[1].warn[0], /งานฉีดและอื่นๆ “iStemz”/);
+  assert.equal(r[2].rec.tool, 'Botox');
 });
 
 test('นำเข้า: ไฟล์เก่าที่รวม Stem cell กับงานฉีดไว้ช่องเดียวยังนำเข้าได้', () => {
@@ -215,4 +222,26 @@ test('นำเข้า .xlsx: เซลล์วันที่ของ Excel
   const back = readXlsx(buildXlsx({ headers: ['a', 'b'], rows: [['=1+1', 'ก & <ข>'], [5, '']] }));
   assert.deepEqual(back, [['a', 'b'], ['=1+1', 'ก & <ข>'], ['5']]);
   assert.throws(() => readXlsx(Buffer.from('not a zip')), /อ่านไฟล์ Excel ไม่ได้/);
+});
+
+test('นำเข้า: แปลงคำเก่าเป็นคำปัจจุบันตามตารางคำ (LH-DHI, Influ, Full Rev., Rev.) เมื่อคำใหม่อยู่ในรายการตัวเลือก', () => {
+  const opts = { ...options, hairMethod: [...options.hairMethod, 'LH-DHI'], ct: ['Influ', 'Full Rev.', 'Rev.', 'ขอใช้ภาพ'] };
+  const head = 'เลข OPD,ชื่อคนไข้,วันที่ปลูก,ปลูกผมย้ายราก,ประเภทเคส';
+  const go = (...lines) => parseImport(parseCsv([head, ...lines].join('\r\n')), { options: opts, users, importer }).results;
+  const r = go('111111111111,ก ข,2026-11-20,Wrong Hair DHI,Influencer', '222222222222,ค ง,2026-11-20,lh-dhi,full review', '333333333333,จ ฉ,2026-11-20,Long Hair DHI,ฟูลรีวิว', '444444444444,ช ซ,2026-11-20,DHI,รีวิว');
+  assert.ok(r.every((x) => x.status === 'ok' && x.warn.length === 0), r.map((x) => x.warn).join('|'));
+  assert.deepEqual(r.map((x) => [x.rec.hairMethod, x.rec.ct]), [['LH-DHI', 'Influ'], ['LH-DHI', 'Full Rev.'], ['LH-DHI', 'Full Rev.'], ['DHI', 'Rev.']]);
+});
+
+test('นำเข้า: คำเก่า→คำใหม่ที่ยังไม่อยู่ในรายการ ใช้คำใหม่แต่เตือน · คำที่ตรงรายการเดิมไม่ถูกแปลงทับ · ตารางคำที่ผู้ดูแลตั้งเองใช้ได้', () => {
+  const head = 'เลข OPD,ชื่อคนไข้,วันที่ปลูก,ปลูกผมย้ายราก,ประเภทเคส';
+  const parse = (aliases, opts = options) => parseImport(parseCsv([head, '111111111111,ก ข,2026-11-20,Wrong Hair DHI,ฟรีรีวิว'].join('\r\n')), { options: opts, users, importer, aliases }).results[0];
+  const a = parse();                                                   // ตารางคำตั้งต้น: LH-DHI ยังไม่อยู่ในรายการตัวเลือก
+  assert.equal(a.status, 'ok'); assert.equal(a.rec.hairMethod, 'LH-DHI'); assert.match(a.warn[0], /LH-DHI.*ยังไม่อยู่ในรายการตัวเลือก/);
+  assert.equal(a.rec.ct, 'ฟรีรีวิว');                                   // ตรงรายการเดิม และคำใหม่ยังไม่มีในรายการ → ไม่ถูกแปลงทับ
+  const custom = { ct: [['ฟรีรีวิว', 'Free Rev.']], hairMethod: [['Wrong Hair DHI', 'DHI']] }; // ผู้ดูแลตั้งเอง
+  const b = parse(custom);
+  assert.equal(b.rec.hairMethod, 'DHI'); assert.equal(b.rec.ct, 'ฟรีรีวิว');
+  const c = parse(custom, { ...options, ct: [...options.ct, 'Free Rev.'] }); // เพิ่ม Free Rev. ในรายการตัวเลือกแล้ว → แปลงคำเก่าเป็นคำใหม่
+  assert.equal(c.rec.ct, 'Free Rev.'); assert.deepEqual(c.warn, []);
 });
