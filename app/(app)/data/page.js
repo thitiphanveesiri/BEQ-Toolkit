@@ -87,24 +87,25 @@ function Export({ toast }) {
 
 function Import({ toast }) {
   const input = useRef(null);
-  const [kind, setKind] = useState(''), [file, setFile] = useState(null), [data, setData] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [done, setDone] = useState(null), [legacy, setLegacy] = useState(false);
+  const [kind, setKind] = useState(''), [map, setMap] = useState({}), [file, setFile] = useState(null), [data, setData] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [done, setDone] = useState(null), [legacy, setLegacy] = useState(false);
 
-  function reset() { setFile(null); setData(null); setRes(null); setErr(''); setLegacy(false); if (input.current) input.current.value = ''; }
+  function reset() { setFile(null); setData(null); setMap({}); setRes(null); setErr(''); setLegacy(false); if (input.current) input.current.value = ''; }
   const formType = kind === 'auto' ? '' : kind;
-  const send = (d, commit, ft = formType) => {
+  const send = (d, commit, ft = formType, m = map) => {
     if (new Blob([d.csv ?? d.xlsx]).size > MAX_BYTES) throw new Error(d.xlsx ? 'ไฟล์ Excel ใหญ่เกิน 3 MB — กรุณาแบ่งเป็นหลายไฟล์' : 'ไฟล์ใหญ่เกิน 4 MB — กรุณาแบ่งเป็นหลายไฟล์');
-    return api('/api/import', { method: 'POST', body: { ...d, commit, formType: ft } });
+    return api('/api/import', { method: 'POST', body: { ...d, commit, formType: ft, map: m } });
   };
-  async function preview(d, ft) {
+  async function preview(d, ft, m = map) {
     setBusy(true); setErr(''); setRes(null);
-    try { setRes(await send(d, false, ft)); } catch (x) { setErr(x.message); }
+    try { setRes(await send(d, false, ft, m)); } catch (x) { setErr(x.message); }
     setBusy(false);
   }
   async function pick(e) {
     const f = e.target.files?.[0]; if (!f) return;
     reset(); setDone(null); setFile(f);
-    try { const r = await readFile(f); setData(r.data); setLegacy(r.legacy); await preview(r.data, formType); } catch (x) { setErr(x.message); }
+    try { const r = await readFile(f); setData(r.data); setLegacy(r.legacy); await preview(r.data, formType, {}); } catch (x) { setErr(x.message); }
   }
+  function remap(id, i) { const m = { ...map, [id]: i }; setMap(m); preview(data, formType, m); } // ย้ายคอลัมน์ในไฟล์ไปช่องที่ถูก แล้วตรวจใหม่
   function changeKind(k) { setKind(k); if (data) preview(data, k === 'auto' ? '' : k); } // เปลี่ยนชนิดหลังเลือกไฟล์แล้ว: ตรวจใหม่
   async function commit() {
     setBusy(true); setErr('');
@@ -142,6 +143,7 @@ function Import({ toast }) {
 
       {res && (
         <div style={{ marginTop: 14 }}>
+          {res.mapping && <ColumnMap m={res.mapping} onChange={remap} busy={busy} />}
           <div>{stat(res.total, 'ทั้งหมด', '')}{stat(res.create, 'นำเข้าได้', 'o')}{stat(res.duplicate, 'ซ้ำ (ข้าม)', 'w')}{stat(res.error, 'ผิดพลาด', 'x')}{!!res.warned && stat(res.warned, 'นำเข้าแต่ต้องตรวจ', 'w')}</div>
           {!!res.warned && <p className="mu">แถว “ต้องตรวจ” จะถูกนำเข้าตามที่พิมพ์ (ค่าที่ไม่อยู่ในรายการตัวเลือกไม่ทำให้แถว error) — ไปแก้ได้ในหน้า <Link href="/review">ตรวจสอบ/แก้ไขข้อมูล</Link></p>}
           {res.dateNote && <div className="banner" style={{ margin: '8px 0' }}>{res.dateNote}</div>}
@@ -169,5 +171,28 @@ function Import({ toast }) {
         <div className="tw rw"><table className="rl"><tbody>{GUIDE.map(([a, b]) => <tr key={a}><td><b>{a}</b></td><td>{b}</td></tr>)}</tbody></table></div>
       </details>
     </div>
+  );
+}
+
+// จับคู่คอลัมน์ในไฟล์ → ช่องในระบบ: ไฟล์เก่าที่ตั้งชื่อหัวตารางต่างไป หรือวางข้อมูลผิดคอลัมน์ (เช่น วันที่ปลูกอยู่คอลัมน์วันที่มา F/U) ย้ายได้ที่นี่ก่อนนำเข้า
+function ColumnMap({ m, onChange, busy }) {
+  const miss = m.missing.map((id) => m.fields.find((f) => f.id === id)?.label || 'วันที่เข้ามารับบริการ (F/U)');
+  const opts = [[-1, '— ไม่ใช้ —'], ...m.headers.map((h, i) => [i, `คอลัมน์ ${i + 1}: ${h || '(ไม่มีหัว)'}`])];
+  return (
+    <details open={!!miss.length} style={{ marginBottom: 10 }}>
+      <summary>จับคู่คอลัมน์ในไฟล์กับช่องในระบบ{miss.length ? ` — ยังขาด: ${miss.join(', ')}` : ''}</summary>
+      {!!miss.length && <div className="banner" role="alert" style={{ margin: '8px 0', color: 'var(--dn)' }}>ไม่พบคอลัมน์ที่จำเป็น: {miss.join(', ')} — เลือกคอลัมน์ในไฟล์ที่เก็บข้อมูลนี้ด้านล่าง</div>}
+      <p className="mu">ถ้าไฟล์เก่าวางข้อมูลผิดคอลัมน์ทั้งไฟล์ (เช่น ชื่ออยู่คอลัมน์ OPD) เปลี่ยนคู่ที่นี่ได้เลย · ถ้าสลับกันเฉพาะบางแถว ระบบสลับ OPD↔ชื่อ และวันที่ปลูก↔วันที่มา F/U ให้อัตโนมัติ (ขึ้นในรายการ “ตรวจ”)</p>
+      <div className="f2">
+        {m.fields.map((f) => (
+          <div key={f.id}>
+            <label htmlFor={'map-' + f.id}>{f.label}{f.req ? ' *' : ''}</label>
+            <select id={'map-' + f.id} value={m.idx[f.id] ?? -1} disabled={busy} onChange={(e) => onChange(f.id, Number(e.target.value))}>
+              {opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            </select>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

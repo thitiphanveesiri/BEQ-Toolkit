@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMe, useToast, Denied } from '../../../components/Ctx.js';
 import { api, clearApiCache } from '../../../lib/client.js';
 import { ALIAS_GROUPS, BUILTIN_ALIASES, buildAliasMap, resolveCell } from '../../../lib/aliases.js';
-import { TABLE_COLS, cellState, colOf, convertEdits, displayValue, dropRedundant, filterRows, replaceEdits, rowFlags, stage, toApiEdits, unknownSummary, valueOf } from '../../../lib/tablecols.js';
+import { TABLE_COLS, cellState, colOf, convertEdits, displayValue, dropRedundant, filterRows, isDateSwapped, replaceEdits, rowFlags, stage, swapEdits, toApiEdits, unknownSummary, valueOf } from '../../../lib/tablecols.js';
 
 const PAGE = 100;
 const MULTI = ['area', 'tool', 'inj'];
@@ -43,6 +43,7 @@ function Grid({ d, reload, toast, canManage }) {
   const [page, setPage] = useState(0), [showX, setShowX] = useState(false), [panel, setPanel] = useState(''), [busy, setBusy] = useState(false), [errs, setErrs] = useState({});
   const [custom, setCustom] = useState(d.aliases.custom || {});
   const [rp, setRp] = useState({ col: 'ct', from: '', to: '', scope: 'filtered' });
+  const [sw, setSw] = useState({ a: 'plant', b: 'visit', scope: 'filtered', onlyBad: true });
   const amap = useMemo(() => buildAliasMap(custom), [custom]);
 
   const filtered = useMemo(() => filterRows(rows, f, staged, options, amap), [rows, f, staged, options, amap]);
@@ -75,6 +76,10 @@ function Grid({ d, reload, toast, canManage }) {
   const rpRows = rp.scope === 'all' ? rows : filtered;
   const rpEdits = useMemo(() => (rp.from.trim() && rp.to.trim() ? replaceEdits(rpRows, staged, rp.col, rp.from, rp.to) : []), [rp, rpRows, staged]);
   const rpValues = useMemo(() => { const m = new Map(); for (const r of rows) m.set(String(r[rp.col] ?? ''), (m.get(String(r[rp.col] ?? '')) || 0) + 1); return [...m.keys()].filter(Boolean).slice(0, 300); }, [rows, rp.col]);
+
+  const swRows = sw.scope === 'all' ? rows : filtered;
+  const swEdits = useMemo(() => swapEdits(swRows, staged, sw.a, sw.b, sw.onlyBad), [sw, swRows, staged]);
+  const badDates = useMemo(() => rows.filter((r) => isDateSwapped(r, staged)).length, [rows, staged]);
 
   async function save() {
     const edits = toApiEdits(clean);
@@ -121,6 +126,7 @@ function Grid({ d, reload, toast, canManage }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="btn s" onClick={convertAll} disabled={!convertible.length || busy}>แปลงคำเก่า→คำปัจจุบันทั้งตาราง ({convertible.length} ช่อง)</button>
           <button className={'btn s'} onClick={() => setPanel(panel === 'replace' ? '' : 'replace')}>ค้นหา/แทนที่</button>
+          <button className="btn s" onClick={() => setPanel(panel === 'swap' ? '' : 'swap')}>สลับคอลัมน์{badDates ? ` (วันที่สลับ ${badDates})` : ''}</button>
           <button className="btn s" onClick={() => setPanel(panel === 'unknown' ? '' : 'unknown')}>ค่าที่ต้องตรวจ ({unknown.length})</button>
           <button className="btn s" onClick={() => setPanel(panel === 'alias' ? '' : 'alias')}>ตารางคำเก่า→ใหม่</button>
           <span style={{ flex: 1 }} />
@@ -141,6 +147,20 @@ function Grid({ d, reload, toast, canManage }) {
             <button className="btn" disabled={!rpEdits.length} onClick={() => { apply(rpEdits); toast(`เตรียมแก้ ${rpEdits.length} แถว — กด “บันทึก” เพื่อยืนยัน`); }}>เตรียมแก้ {rpEdits.length} แถว</button>
           </div>
           <p className="mu" style={{ marginBottom: 0 }}>เทียบทั้งคำ ไม่สนตัวพิมพ์/ช่องว่าง/เครื่องหมาย (LH-DHI = lh dhi) · ช่องหลายค่า (บริเวณ/Stem cell/งานฉีด) แทนทีละค่า · ยังไม่บันทึกจนกว่าจะกด “บันทึก”</p>
+        </div>
+      )}
+
+      {panel === 'swap' && (
+        <div className="card">
+          <h2>สลับค่าระหว่างสองคอลัมน์</h2>
+          <div className="gtbar">
+            <div><label>คอลัมน์ A</label>{sel(sw.a, (v) => setSw({ ...sw, a: v }), TABLE_COLS.filter((c) => !c.ro).map((c) => [c.id, c.label]), 'คอลัมน์ A')}</div>
+            <div><label>คอลัมน์ B</label>{sel(sw.b, (v) => setSw({ ...sw, b: v }), TABLE_COLS.filter((c) => !c.ro).map((c) => [c.id, c.label]), 'คอลัมน์ B')}</div>
+            <div><label>ขอบเขต</label>{sel(sw.scope, (v) => setSw({ ...sw, scope: v }), [['filtered', 'เฉพาะแถวที่กรองอยู่'], ['all', 'ทั้งตาราง']], 'ขอบเขต')}</div>
+            {[sw.a, sw.b].sort().join() === 'plant,visit' && <div><label><input type="checkbox" checked={sw.onlyBad} onChange={(e) => setSw({ ...sw, onlyBad: e.target.checked })} /> เฉพาะแถวที่วันที่มา F/U อยู่ก่อนวันที่ปลูก ({badDates})</label></div>}
+            <button className="btn" disabled={!swEdits.length} onClick={() => { apply(swEdits); toast(`เตรียมสลับ ${swEdits.length / 2} แถว — กด “บันทึก” เพื่อยืนยัน`); }}>เตรียมสลับ {swEdits.length / 2} แถว</button>
+          </div>
+          <p className="mu" style={{ marginBottom: 0 }}>ใช้แก้ข้อมูลเก่าที่กรอกสลับช่อง · ถ้าสลับเฉพาะบางแถว ให้กรองหรือค้นหาแถวนั้นก่อนแล้วเลือก “เฉพาะแถวที่กรองอยู่” · เลข OPD แก้จากหน้านี้ไม่ได้ (ถ้า OPD กับชื่อสลับกัน ระบบสลับให้ตอนนำเข้าแล้ว) · ยังไม่บันทึกจนกว่าจะกด “บันทึก”</p>
         </div>
       )}
 
@@ -202,6 +222,10 @@ function AliasPanel({ custom, setCustom, canManage, toast }) {
   const [draft, setDraft] = useState(() => Object.fromEntries(Object.keys(ALIAS_GROUPS).map((g) => [g, (custom[g] || []).map((p) => [...p])])));
   const [busy, setBusy] = useState(false);
   const edit = (g, i, j, v) => setDraft((x) => ({ ...x, [g]: x[g].map((p, k) => (k === i ? p.map((c, m) => (m === j ? v : c)) : p)) }));
+  const swRows = sw.scope === 'all' ? rows : filtered;
+  const swEdits = useMemo(() => swapEdits(swRows, staged, sw.a, sw.b, sw.onlyBad), [sw, swRows, staged]);
+  const badDates = useMemo(() => rows.filter((r) => isDateSwapped(r, staged)).length, [rows, staged]);
+
   async function save() {
     setBusy(true);
     try { const r = await api('/api/aliases', { method: 'PUT', body: { custom: draft } }); setCustom(r.custom); toast('บันทึกตารางคำแล้ว'); }

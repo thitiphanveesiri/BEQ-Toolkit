@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCsv, toCsv } from '../lib/csv.js';
 import { buildXlsx } from '../lib/xlsx.js';
-import { COLUMNS, HEADERS, exportTable, parseDate, parseImport, parseTimestamp, templateHeaders } from '../lib/dataio.js';
+import { COLUMNS, HEADERS, exportTable, mapColumns, parseDate, parseImport, parseTimestamp, templateHeaders } from '../lib/dataio.js';
 import { DEFAULT_OPTIONS } from '../lib/fields.js';
 
 const options = { ...DEFAULT_OPTIONS };
@@ -244,4 +244,24 @@ test('นำเข้า: คำเก่า→คำใหม่ที่ยั
   assert.equal(b.rec.hairMethod, 'DHI'); assert.equal(b.rec.ct, 'ฟรีรีวิว');
   const c = parse(custom, { ...options, ct: [...options.ct, 'Free Rev.'] }); // เพิ่ม Free Rev. ในรายการตัวเลือกแล้ว → แปลงคำเก่าเป็นคำใหม่
   assert.equal(c.rec.ct, 'Free Rev.'); assert.deepEqual(c.warn, []);
+});
+
+test('นำเข้าข้อมูลเก่าที่กรอกสลับช่อง: OPD↔ชื่อ และวันที่ปลูก↔วันที่มา F/U สลับให้อัตโนมัติ + จับคู่คอลัมน์เอง', () => {
+  const H2 = 'เลข OPD,ชื่อคนไข้,วันที่ปลูก,วันที่เข้ามารับบริการ (F/U)';
+  const go = (line, extra = {}) => parseImport(parseCsv([H2, line].join('\r\n')), { options, users, importer, formType: 'case', ...extra }).results[0];
+  const a = go('สมชาย ใจดี,111111111111,2026-02-01,2026-01-01');
+  assert.equal(a.status, 'ok'); assert.equal(a.rec.opd, 'HN-11111-1-111111'); assert.equal(a.rec.name, 'สมชาย ใจดี');
+  assert.equal(a.rec.plantDate, '2026-01-01'); assert.equal(a.rec.date, '2026-02-01');
+  assert.equal(a.warn.length, 2);
+  // จับคู่เอง: ไฟล์เก่าตั้งหัวต่างไป → เลือกคอลัมน์ให้ช่องที่จำเป็น
+  const rows = parseCsv('รหัส,คนไข้,ปลูกวันที่,มาวันที่\r\n111111111111,ก ข,2026-01-01,2026-02-01');
+  assert.deepEqual(mapColumns(rows[0], {}, 'case').missing, ['opd', 'name', 'plant', 'visit']);
+  const map = { opd: 0, name: 1, plant: 2, visit: 3 };
+  assert.deepEqual(mapColumns(rows[0], map, 'case').missing, []);
+  const r = parseImport(rows, { options, users, importer, formType: 'case', map }).results[0];
+  assert.equal(r.status, 'ok'); assert.equal(r.rec.date, '2026-02-01');
+  // ยกเลิกคอลัมน์ที่เดาผิด (-1)
+  assert.deepEqual(mapColumns(parseCsv(H2)[0], { visit: -1 }, 'case').missing, ['visit']);
+  assert.equal(parseDate('27 พ.ย. 2569'), '2026-11-27');
+  assert.equal(parseDate('1 มกราคม 69'), '2026-01-01');
 });
