@@ -3,8 +3,8 @@ import { getCustomAliases, setCustomAliases } from '../../../lib/db.js';
 import { ALIAS_GROUPS, BUILTIN_ALIASES, cleanCustomAliases } from '../../../lib/aliases.js';
 import { AppError } from '../../../lib/errors.js';
 
-// ตารางคำเก่า→คำปัจจุบัน: ดู (ผู้แก้ไขข้อมูลได้) · แก้ไข (ผู้ดูแลระบบ) — ค่าตั้งต้นในโค้ดแก้ไม่ได้ แต่ใส่คำเดียวกันในตารางที่ตั้งเองเพื่อทับได้
-export const GET = route({ perm: 'editData' }, async () => ({ groups: ALIAS_GROUPS, builtin: BUILTIN_ALIASES, custom: await getCustomAliases() }));
+// ตารางคำเก่า→คำปัจจุบัน: ดู (ผู้ดูแลระบบ) · แก้ไข (ผู้ดูแลระบบ) — ค่าตั้งต้นในโค้ดแก้ไม่ได้ แต่ใส่คำเดียวกันในตารางที่ตั้งเองเพื่อทับได้
+export const GET = route({ perm: 'reviewData' }, async () => ({ groups: ALIAS_GROUPS, builtin: BUILTIN_ALIASES, custom: await getCustomAliases() }));
 
 export const PUT = route({ perm: 'manage' }, async ({ req, user, body }) => {
   let custom;

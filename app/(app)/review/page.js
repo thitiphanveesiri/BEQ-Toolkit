@@ -14,9 +14,9 @@ export default function ReviewPage() {
   const { perms } = useMe();
   const [d, setD] = useState(null), [err, setErr] = useState('');
   const load = useCallback(async () => { try { setD(await api('/api/records/table')); setErr(''); } catch (e) { setErr(e.message); } }, []);
-  useEffect(() => { if (perms.editData) load(); }, [perms.editData, load]);
+  useEffect(() => { if (perms.reviewData) load(); }, [perms.reviewData, load]);
   const toast = useToast();
-  if (!perms.editData) return <Denied />;
+  if (!perms.reviewData) return <Denied />;
   return (
     <>
       <h1>ตรวจสอบ / แก้ไขข้อมูล</h1>
