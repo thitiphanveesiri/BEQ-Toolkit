@@ -265,3 +265,17 @@ test('นำเข้าข้อมูลเก่าที่กรอกส�
   assert.equal(parseDate('27 พ.ย. 2569'), '2026-11-27');
   assert.equal(parseDate('1 มกราคม 69'), '2026-01-01');
 });
+
+test('นำเข้าแบบผ่อนปรน: วันที่หลายรูปแบบ, เวลาที่ส่งอ่านไม่ได้ไม่ทิ้งแถว, F/U ไม่มีวันที่ปลูกใช้ Day 0', () => {
+  assert.equal(parseDate('27/11/69'), '2026-11-27');
+  assert.equal(parseDate('27/11/26'), '2026-11-27');
+  assert.equal(parseDate('๒๗/๑๑/๒๕๖๙'), '2026-11-27');
+  assert.equal(parseDate('46353'), '2026-11-27');
+  assert.equal(parseDate('27-พ.ย.-69'), '2026-11-27');
+  assert.equal(parseDate('27 Nov 2026'), '2026-11-27');
+  const H2 = 'เวลาที่ส่ง,เลข OPD,ชื่อคนไข้,วันที่ปลูก,วันที่เข้ามารับบริการ (F/U),ที่มา';
+  const r = parseImport(parseCsv([H2, 'เมื่อวาน,111111111111,ก ข,2026-01-01,,Day 0', ',111111111111,ก ข,,2026-02-01,F/U', ',222222222222,ค ง,,2026-02-01,F/U'].join('\r\n')), { options, users, importer, now: '2026-11-27T03:00:00.000Z' }).results;
+  assert.equal(r[0].status, 'ok'); assert.match(r[0].warn.join(), /เวลาที่ส่ง/);
+  assert.equal(r[1].status, 'ok'); assert.equal(r[1].rec.plantDate, '2026-01-01');
+  assert.equal(r[2].status, 'error'); assert.match(r[2].message, /ไม่พบ Day 0/);
+});
