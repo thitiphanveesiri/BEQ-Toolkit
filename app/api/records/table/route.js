@@ -5,8 +5,8 @@ import { bkk } from '../../../../lib/dataio.js';
 import { teamOptions } from '../../../../lib/records.js';
 import { ownedOpds } from '../../../../lib/scope.js';
 
-// ข้อมูลเคสทั้งหมดเป็นตาราง (สำหรับหน้าตรวจสอบ/แก้ไขข้อมูล) — แพทย์เห็นเฉพาะเคสที่ตัวเองดูแล เหมือนหน้าข้อมูลคนไข้
-export const GET = route({ perm: 'editData' }, async ({ user }) => {
+// ข้อมูลเคสทั้งหมดเป็นตาราง (สำหรับหน้าตรวจสอบ/แก้ไขข้อมูล) — เฉพาะผู้ดูแลระบบ (reviewData)
+export const GET = route({ perm: 'reviewData' }, async ({ user }) => {
   const owned = await ownedOpds(user);
   const [records, users, media, options, custom, t0, t1] = await Promise.all([listRecords(), listUsers(), listMedia(), getOptions(), getCustomAliases(), teamOptions('day0'), teamOptions('case')]);
   const uname = new Map(users.map((u) => [u.id, u.name])), files = new Map();

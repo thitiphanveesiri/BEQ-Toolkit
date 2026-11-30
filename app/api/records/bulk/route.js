@@ -8,7 +8,7 @@ import { withMediaLock } from '../../../../lib/media.js';
 
 // POST { edits: [{ id, set: { hairMethod: 'LH-DHI', ct: 'Rev.' } }, ...] } — แก้ไขหลายเคสในคำขอเดียว (สูงสุด 500 เคส)
 // ผิดช่องเดียว = แถวนั้นไม่ถูกบันทึก (บอกสาเหตุใน results) แถวอื่นบันทึกตามปกติ · เลข OPD แก้จากหน้านี้ไม่ได้ (ต้องย้ายไฟล์รูปด้วย — ใช้หน้าข้อมูลคนไข้)
-export const POST = route({ perm: 'editData' }, async ({ req, user, body }) => {
+export const POST = route({ perm: 'reviewData' }, async ({ req, user, body }) => {
   const edits = Array.isArray(body?.edits) ? body.edits : [];
   if (!edits.length) throw new AppError(400, 'ไม่มีรายการที่ต้องแก้ไข');
   if (edits.length > MAX_EDITS) throw new AppError(400, `แก้ไขได้ครั้งละไม่เกิน ${MAX_EDITS} เคส`);
