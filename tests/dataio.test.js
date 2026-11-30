@@ -277,5 +277,9 @@ test('นำเข้าแบบผ่อนปรน: วันที่หล
   const r = parseImport(parseCsv([H2, 'เมื่อวาน,111111111111,ก ข,2026-01-01,,Day 0', ',111111111111,ก ข,,2026-02-01,F/U', ',222222222222,ค ง,,2026-02-01,F/U'].join('\r\n')), { options, users, importer, now: '2026-11-27T03:00:00.000Z' }).results;
   assert.equal(r[0].status, 'ok'); assert.match(r[0].warn.join(), /เวลาที่ส่ง/);
   assert.equal(r[1].status, 'ok'); assert.equal(r[1].rec.plantDate, '2026-01-01');
-  assert.equal(r[2].status, 'error'); assert.match(r[2].message, /ไม่พบ Day 0/);
+  assert.equal(r[2].status, 'ok'); assert.equal(r[2].rec.plantDate, ''); assert.match(r[2].warn.join(), /ไม่พบ Day 0/);
+  // ไม่มีวันที่มา F/U: ใช้วันที่ของเวลาที่ส่ง (เวลาไทย) · ไม่มีเวลาที่ส่งด้วย = ผิดพลาด
+  const v = parseImport(parseCsv([H2, '2026-02-01 23:30,333333333333,จ ฉ,2026-01-01,,F/U', ',444444444444,ช ซ,2026-01-01,,F/U'].join('\r\n')), { options, users, importer }).results;
+  assert.equal(v[0].status, 'ok'); assert.equal(v[0].rec.date, '2026-02-01');
+  assert.equal(v[1].status, 'error');
 });
